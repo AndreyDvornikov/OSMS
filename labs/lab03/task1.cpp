@@ -8,8 +8,8 @@ std::bitset<31> Gold(std::bitset<5> X, std::bitset<5> Y, int N) {
   bool bX, bY;
   for (int i = 0; i < N; ++i) {
     result[N - i - 1] = X[0] ^ Y[0];
-    bX = X[1] ^ X[0];
-    bY = Y[3] ^ Y[0];
+    bX = X[2] ^ X[0];
+    bY = Y[2] ^ Y[0];
     X >>= 1;
     Y >>= 1;
     X[4] = bX;
@@ -72,7 +72,7 @@ bool check_acf(std::bitset<31> gold) {
   if (akf(gold, 0) != 31)
     return false;
   for (int k = 1; k < 31; k++) {
-    if (akf(gold, k) < 0.3)
+    if (akf(gold, k) != -1)
       return false;
   }
   return true;
@@ -85,8 +85,8 @@ bool check_pn(std::bitset<31> gold) {
   return check_balance(gold) && check_cycle(gold) && check_acf(gold);
 }
 int main() {
-  std::bitset<5> regX(0b01000);
-  std::bitset<5> regY(0b01111);
+  std::bitset<5> regX(0b00001);
+  std::bitset<5> regY(0b00010);
   int N = 31;
   std::bitset<31> GSeq = Gold(regX, regY, N);
   std::bitset<5> regX2(0b01001);
