@@ -5,18 +5,18 @@ module main_top(
   output [7:0] o_led
 );
 
-  reg [4:0] x = 5'b01000;
-  reg [4:0] y = 5'b01111;
-  reg [30:0] Gseq;
+  reg [5:0] x = 6'b110000;
+  reg [5:0] y = 6'b110011;
+  reg [62:0] Gseq;
   reg [5:0] init_cnt = 6'd0;
 
   wire out = x[0] ^ y[0];
 
   always @(posedge clk) begin
-    if (init_cnt < 6'd31) begin
-      x <= { (x[1] ^ x[0]), x[4:1] };
-      y <= { (y[0] ^ y[3]), y[4:1] };
-      Gseq <= { out, Gseq[30:1] };
+    if (init_cnt < 6'd63) begin
+      x <= { (x[1] ^ x[0]), x[5:1] };
+      y <= { (y[0] ^ y[1] ^ y[2] ^ y[5]), y[5:1] };
+      Gseq <= { out, Gseq[62:1] };
       init_cnt <= init_cnt + 6'd1;
     end
   end
@@ -24,7 +24,7 @@ module main_top(
   reg btn_l_prev = 1'b1;
   reg [19:0] debounce_cnt = 20'd0;
   reg tick_10ms;
-  reg [4:0] ptr;
+  reg [5:0] ptr;
   always @(posedge clk) begin
     if (debounce_cnt >= 20'd1_000_000 - 1) begin
         debounce_cnt <= 20'd0;
@@ -40,9 +40,9 @@ module main_top(
       btn_l_prev <= btn_left;
 
       if (btn_r_prev == 1'b1 && btn_right == 1'b0)
-        ptr <= (ptr == 5'd30) ? 5'd0 : ptr + 5'd1;
+        ptr <= (ptr == 6'd62) ? 6'd0 : ptr + 6'd1;
       else if (btn_l_prev == 1'b1 && btn_left == 1'b0)
-        ptr <= (ptr == 5'd0) ? 5'd30 : ptr - 5'd1;
+        ptr <= (ptr == 6'd0) ? 6'd62 : ptr - 6'd1;
     end
   end
   assign o_led = ({ Gseq, Gseq } >> ptr);
