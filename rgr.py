@@ -29,6 +29,15 @@ def gold_sequence(x_init: list[int], y_init: list[int], length: int = 31) -> np.
     return seq
 
 
+def fcorr(x: np.ndarray, y: np.ndarray):
+    buflen = len(x)
+    preamlen = len(y)
+    res = np.zeros(buflen - preamlen + 1)
+    for i in range(len(res)):
+        res[i] += np.dot(x[i : i + preamlen], y)
+    return res
+
+
 sigma = 0.2
 Nframes = 10
 
@@ -55,3 +64,14 @@ buffer[shift : shift + len(signal_tx)] = signal_tx
 noise = np.random.normal(0.0, sigma, size=len(buffer))
 
 buffer_noise = buffer + noise
+
+
+preambula = np.repeat(G_seq, Nframes).astype(np.float64)
+
+preambula = 2 * preambula - 1
+corr = fcorr(buffer_noise, preambula)
+shift_est = np.argmax(corr)
+rx_buf = buffer_noise[shift_est : shift_est + len(signal_tx)]
+
+print(shift)
+print(shift_est)
