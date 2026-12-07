@@ -41,7 +41,9 @@ def decode_bits(rx_buf: np.ndarray, nframes: int, threshold: float = 0.5) -> np.
     return (rx_buf.reshape(-1, nframes).mean(axis=1) > threshold).astype(np.uint8)
 
 
-def plot_zones(sig: np.ndarray, label: str, nframes: int = 1, shift: int = 0, step: bool = True) -> None:
+def zone(
+    sig: np.ndarray, label: str, nframes: int = 1, shift: int = 0, step: bool = True
+) -> None:
     gold_end = shift + len(G_seq) * nframes
     data_end = gold_end + len(bits) * nframes
     crc_end = shift + len(frame) * nframes
@@ -62,10 +64,37 @@ def plot_zones(sig: np.ndarray, label: str, nframes: int = 1, shift: int = 0, st
     plt.show()
 
 
+def spectre(signals, title):
+    plt.figure()
+    for label, sig in signals:
+        freqs = np.fft.rfftfreq(len(sig))
+        amp = np.abs(np.fft.rfft(sig)) / len(sig)
+        plt.plot(freqs, amp, label=label, alpha=0.8)
+    plt.title(title)
+    plt.xlabel("Нормированная частота")
+    plt.ylabel("Амплитуда")
+    plt.grid(True, alpha=0.3)
+    plt.legend()
+    plt.show()
+
+
 def launcher(shift, buffer, signal_tx, sigma=0.2):
     noise = np.random.normal(0.0, sigma, size=len(buffer))
     buffer_noise = buffer + noise
-    plot_zones(buffer_noise, f"Зашумлённый сигнал (sigma={sigma})", nframes=Nframes, shift=shift, step=False)
+    zone(
+        buffer_noise,
+        f"Зашумлённый сигнал (sigma={sigma})",
+        nframes=Nframes,
+        shift=shift,
+        step=False,
+    )
+    spectre(
+        [
+            ("Передаваемый сигнал", buffer),
+            (f"Принимаемый сигнал (sigma={sigma})", buffer_noise),
+        ],
+        f"Спектры TX и RX сигналов (sigma={sigma})",
+    )
 
     preambula = np.repeat(G_seq, Nframes).astype(np.float64)
     preambula = 2 * preambula - 1
@@ -109,11 +138,11 @@ if __name__ == "__main__":
 
     G_seq = gold_sequence([1, 0, 0, 0, 0], [0, 1, 0, 0, 0])
     frame = np.concatenate((G_seq, bits_crc))
-    plot_zones(frame, "Сформированный кадр")
+    zone(frame, "Сформированный кадр")
 
     Nframes = 10
     signal_tx = np.repeat(frame, Nframes).astype(np.float64)
-    plot_zones(signal_tx, "Сигнал после апсемплинга", nframes=Nframes)
+    zone(signal_tx, "Сигнал после апсемплинга", nframes=Nframes)
 
     shift = -1
     while shift not in range(len(signal_tx)):
@@ -122,10 +151,22 @@ if __name__ == "__main__":
 
     buffer = np.zeros(2 * len(signal_tx), dtype=np.float64)
     buffer[shift : shift + len(signal_tx)] = signal_tx
-    plot_zones(buffer, "Сигнал со сдвигом в буфере", nframes=Nframes, shift=shift)
+    zone(buffer, "Сигнал со сдвигом в буфере", nframes=Nframes, shift=shift)
 
     sigma_input = input("Введите sigma (Enter для 0.2, 0.5, 1.0): ").strip()
     sigmas = (float(sigma_input),) if sigma_input else (0.2, 0.5, 1.0)
     for sigma in sigmas:
         print(f"sigma={sigma}: ", end="")
         launcher(shift, buffer, signal_tx, sigma)
+
+    sig_short = np.repeat(frame, Nframes // 2).astype(np.float64)
+    sig_mid = signal_tx
+    sig_long = np.repeat(frame, 2 * Nframes).astype(np.float64)
+    spectre(
+        [
+            (f"Короткие символы (N={Nframes // 2})", sig_short),
+            (f"Средние символы (N={Nframes})", sig_mid),
+            (f"Длинные символы (N={2 * Nframes})", sig_long),
+        ],
+        "Спектры сигналов с разной длительностью символа",
+    )
