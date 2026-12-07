@@ -70,8 +70,7 @@ B = 33.9
 a = 3.2 * (np.log10(11.75 * hms)) ** 2 - 4.97
 s = np.where(
     d < 1,
-    (47.88 + 13.9 * np.log10(freq_band * 1000) - 13.9 * np.log10(hBS))
-    / np.log10(50),
+    (47.88 + 13.9 * np.log10(freq_band * 1000) - 13.9 * np.log10(hBS)) / np.log10(50),
     44.9 - 6.55 * np.log10(hBS),
 )
 Lclutter = 0
@@ -90,11 +89,7 @@ elif 35 <= phi < 55:
 else:
     ori_loss = 4.0 - 0.114 * phi
 L2 = (
-    -16.9
-    - 10 * np.log10(w)
-    + 10 * np.log10(f_MHz)
-    + 20 * np.log10(dh - hms)
-    + ori_loss
+    -16.9 - 10 * np.log10(w) + 10 * np.log10(f_MHz) + 20 * np.log10(dh - hms) + ori_loss
 )
 L1_1 = -18 * np.log10(1 + hBS - dh) if hBS > dh else 0
 if hBS > dh:
@@ -121,7 +116,12 @@ PLd_Hata = (
 )
 PLd_WI = np.where(L1 + L2 > 0, L0 + L1 + L2, L0)
 
+f_MHz = freq_band * 1000
+
+PLd_WI_LOS = 42.6 + 20 * np.log10(f_MHz) + 26 * np.log10(d)
+
 plt.figure(figsize=(8, 5))
+plt.plot(d, PLd_WI_LOS, label="COST 231 Walfisch-Ikegami LOS", color="red", linewidth=2)
 plt.plot(d, PLd_WI, label="COST 231 Walfisch-Ikegami", color="orange", linewidth=2)
 plt.plot(d, PLd_Hata, label="COST 231 Hata", color="b", linewidth=2)
 plt.plot(d, PLd_UMiNLOS, label="UMiNLOS", color="g", linewidth=2)
@@ -152,3 +152,39 @@ print(f"R_DL: {R_DL:.3f} км")
 print(f"R_cell: {R_cell:.3f} км")
 print(f"S_site: {S_site:.3f} кв. км")
 print(f"N_sites: {N_sites}")
+
+d = np.linspace(0.1, 20, 1000)
+freqs_MHz = np.linspace(150, 2000, 50)
+r_cells = []
+
+for f_MHz in freqs_MHz:
+    if 150 <= f_MHz <= 1500:
+        A, B = 69.55, 26.16
+    else:
+        A, B = 46.3, 33.9
+
+    a = 3.2 * (np.log10(11.75 * hms)) ** 2 - 4.97
+    s = np.where(
+        d < 1,
+        (47.88 + 13.9 * np.log10(f_MHz) - 13.9 * np.log10(hBS)) / np.log10(50),
+        44.9 - 6.55 * np.log10(hBS),
+    )
+    Lclutter = 0
+
+    PLd_Hata = (
+        A + B * np.log10(f_MHz) - 13.82 * np.log10(hBS) - a + s * np.log10(d) + Lclutter
+    )
+
+    R_UL = np.interp(MAPL_UL, PLd_Hata, d)
+    R_DL = np.interp(MAPL_DL, PLd_Hata, d)
+    r_cells.append(min(R_UL, R_DL))
+
+plt.figure(figsize=(8, 5))
+plt.plot(freqs_MHz, r_cells, color="b", linewidth=2)
+plt.title("Зависимость радиуса соты от несущей частоты")
+plt.xlabel("Частота f, МГц")
+plt.ylabel("Радиус соты R, км")
+plt.grid(True)
+plt.tight_layout()
+
+plt.show()
