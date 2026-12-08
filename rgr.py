@@ -81,30 +81,32 @@ def spectre(signals, title):
 def launcher(shift, buffer, signal_tx, sigma=0.2):
     noise = np.random.normal(0.0, sigma, size=len(buffer))
     buffer_noise = buffer + noise
-    zone(
-        buffer_noise,
-        f"Зашумлённый сигнал (sigma={sigma})",
-        nframes=Nframes,
-        shift=shift,
-        step=False,
-    )
-    spectre(
-        [
-            ("Передаваемый сигнал", buffer),
-            (f"Принимаемый сигнал (sigma={sigma})", buffer_noise),
-        ],
-        f"Спектры TX и RX сигналов (sigma={sigma})",
-    )
+    # zone(
+    #    buffer_noise,
+    #    f"Зашумлённый сигнал (sigma={sigma})",
+    #    nframes=Nframes,
+    #    shift=shift,
+    #    step=False,
+    # )
+    # spectre(
+    #    [
+    #        ("Передаваемый сигнал", buffer),
+    #        (f"Принимаемый сигнал (sigma={sigma})", buffer_noise),
+    #    ],
+    #    f"Спектры TX и RX сигналов (sigma={sigma})",
+    # )
 
     preambula = np.repeat(G_seq, Nframes).astype(np.float64)
     preambula = 2 * preambula - 1
     corr = fcorr(buffer_noise, preambula)
-    shift_est = np.argmax(corr)
+    shift_est = np.argmax(corr[: len(buffer_noise) - len(signal_tx) + 1])
     print("shift_est =", shift_est)
     rx_buf = buffer_noise[shift_est : shift_est + len(signal_tx)]
 
     rx_buf = decode_bits(rx_buf, Nframes)
     rx_buf = rx_buf[len(G_seq) :]
+    rx_data = rx_buf[: len(bits)]
+    ber = np.mean(bits ^ rx_data)
     Mrx = crc(rx_buf, g)[-6:]
     print("CRC_rx =", Mrx)
     msg_rx = np.packbits(rx_buf[:-6]).tobytes().decode("ascii", errors="replace")
@@ -113,6 +115,7 @@ def launcher(shift, buffer, signal_tx, sigma=0.2):
         print("Пакет повреждён!")
     else:
         print("Ошибок не обнаружено.")
+    return ber
 
 
 if __name__ == "__main__":
@@ -120,14 +123,14 @@ if __name__ == "__main__":
     msg8 = np.frombuffer(msg.encode("ascii"), dtype=np.uint8)
     bits = np.unpackbits(msg8)
 
-    plt.figure()
-    plt.stairs(bits, range(len(bits) + 1), label="Биты данных")
-    plt.title("Битовая последовательность данных")
-    plt.xlabel("Биты")
-    plt.ylabel("Значение")
-    plt.grid(True, alpha=0.3)
-    plt.legend()
-    plt.show()
+    # plt.figure()
+    # plt.stairs(bits, range(len(bits) + 1), label="Биты данных")
+    # plt.title("Битовая последовательность данных")
+    # plt.xlabel("Биты")
+    # plt.ylabel("Значение")
+    # plt.grid(True, alpha=0.3)
+    # plt.legend()
+    # plt.show()
 
     g = np.ones(7, dtype=np.uint8)
     bits_g = np.pad(bits, (0, len(g) - 1))
@@ -138,35 +141,45 @@ if __name__ == "__main__":
 
     G_seq = gold_sequence([1, 0, 0, 0, 0], [0, 1, 0, 0, 0])
     frame = np.concatenate((G_seq, bits_crc))
-    zone(frame, "Сформированный кадр")
+    # zone(frame, "Сформированный кадр")
 
-    Nframes = 10
-    signal_tx = np.repeat(frame, Nframes).astype(np.float64)
-    zone(signal_tx, "Сигнал после апсемплинга", nframes=Nframes)
-
-    shift = -1
-    while shift not in range(len(signal_tx)):
+    shift = 30
+    while shift not in range(len(frame)):
         print("Введите сдвиг сигнала: ")
         shift = int(input())
 
-    buffer = np.zeros(2 * len(signal_tx), dtype=np.float64)
-    buffer[shift : shift + len(signal_tx)] = signal_tx
-    zone(buffer, "Сигнал со сдвигом в буфере", nframes=Nframes, shift=shift)
+    plt.figure()
+    Nfs = [2, 20]
+    for Nframes in Nfs:
+        signal_tx = np.repeat(frame, Nframes).astype(np.float64)
+        # zone(signal_tx, "Сигнал после апсемплинга", nframes=Nframes)
 
-    sigma_input = input("Введите sigma (Enter для 0.2, 0.5, 1.0): ").strip()
-    sigmas = (float(sigma_input),) if sigma_input else (0.2, 0.5, 1.0)
-    for sigma in sigmas:
-        print(f"sigma={sigma}: ", end="")
-        launcher(shift, buffer, signal_tx, sigma)
+        buffer = np.zeros(2 * len(signal_tx), dtype=np.float64)
+        buffer[shift : shift + len(signal_tx)] = signal_tx
+        # zone(buffer, "Сигнал со сдвигом в буфере", nframes=Nframes, shift=shift)
+
+        sigma_input = input("Введите sigma (Enter для 0.2, 0.5, 1.0): ").strip()
+        sigmas = (float(sigma_input),) if sigma_input else np.arange(0.0, 2.0, 0.1)
+        bersigma = []
+        for sigma in sigmas:
+            print(f"sigma={sigma}: ", end="")
+            ber = 0.0
+            for i in range(100):
+                ber += launcher(shift, buffer, signal_tx, sigma)
+            bersigma.append(ber)
+        plt.plot(sigmas, bersigma, label=f"N = {Nframes}")
+    plt.title("BER")
+    plt.legend()
+    plt.show()
 
     sig_short = np.repeat(frame, Nframes // 2).astype(np.float64)
     sig_mid = signal_tx
     sig_long = np.repeat(frame, 2 * Nframes).astype(np.float64)
-    spectre(
-        [
-            (f"Короткие символы (N={Nframes // 2})", sig_short),
-            (f"Средние символы (N={Nframes})", sig_mid),
-            (f"Длинные символы (N={2 * Nframes})", sig_long),
-        ],
-        "Спектры сигналов с разной длительностью символа",
-    )
+    # spectre(
+    #     [
+    #         (f"Короткие символы (N={Nframes // 2})", sig_short),
+    #         (f"Средние символы (N={Nframes})", sig_mid),
+    #         (f"Длинные символы (N={2 * Nframes})", sig_long),
+    #     ],
+    #     "Спектры сигналов с разной длительностью символа",
+    # )
